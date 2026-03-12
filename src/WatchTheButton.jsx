@@ -794,12 +794,14 @@ export default function WatchTheButton() {
 
   // ─── Share Score ───
   const shareScore = useCallback(() => {
-    const text = `I survived ${round - 1} rounds as a Button Manager at ComposeCorp. I am employee #${globalCount}. Can you beat my score?`;
+    const best = runHistory.length > 0 ? Math.max(...runHistory.map(r => r.roundsCompleted)) : round - 1;
+    const pbText = best > round - 1 ? ` (my record is ${best})` : '';
+    const text = `I survived ${round - 1} rounds as a ${getTitle(round - 1)} at ComposeCorp${pbText}. I am employee #${globalCount}. Can you beat my score?`;
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }).catch(() => {});
-  }, [round, globalCount]);
+  }, [round, globalCount, runHistory]);
 
   // ─── Theme Styles ───
   const themeStyles = {
@@ -817,6 +819,13 @@ export default function WatchTheButton() {
   const timerColor = timerFrac > 0.5 ? '#34a853' : timerFrac > 0.25 ? '#fbbc04' : '#d93025';
 
   const roundsCompleted = Math.max(0, round - 1);
+
+  // ─── PB Comparison (for gameover phase) ───
+  const previousBest = runHistory.length > 1
+    ? Math.max(...runHistory.slice(1).map(r => r.roundsCompleted))
+    : -1;
+  const isNewPB = previousBest >= 0 && roundsCompleted > previousBest;
+  const isBelowPB = previousBest >= 0 && roundsCompleted <= previousBest;
 
   // ─── Sidebar Labels ───
   const getSidebarLabels = () => {
@@ -951,6 +960,26 @@ export default function WatchTheButton() {
 
         {/* Mute + Avatar */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginLeft: 16 }}>
+          {phase !== 'playing' && phase !== 'between' && (
+            <div
+              onClick={navigateToReviews}
+              style={{
+                backgroundColor: '#f1f3f4',
+                color: '#5f6368',
+                fontSize: 12,
+                padding: '4px 12px',
+                borderRadius: 12,
+                cursor: 'pointer',
+                fontWeight: 500,
+                whiteSpace: 'nowrap',
+                transition: 'background-color 0.15s',
+              }}
+              onMouseEnter={e => e.currentTarget.style.backgroundColor = '#e8eaed'}
+              onMouseLeave={e => e.currentTarget.style.backgroundColor = '#f1f3f4'}
+            >
+              Best: {runHistory.length > 0 ? Math.max(...runHistory.map(r => r.roundsCompleted)) : 0}
+            </div>
+          )}
           <button
             onClick={() => setMuted(m => !m)}
             style={{
@@ -998,7 +1027,7 @@ export default function WatchTheButton() {
           ...(themeMode === 'comic' ? { fontFamily: '"Comic Sans MS", cursive' } : {}),
         }}>
           {/* Compose button in sidebar (during inbox/email phase or round 1) */}
-          {(phase === 'inbox' || phase === 'email' || btnInSidebar) && (
+          {(phase === 'inbox' || phase === 'email' || phase === 'reviews' || btnInSidebar) && (
             <button
               onClick={btnInSidebar ? handleComposeClick : undefined}
               style={{
@@ -1031,6 +1060,35 @@ export default function WatchTheButton() {
               {label}
             </div>
           ))}
+
+          {/* Reviews sidebar link */}
+          {phase !== 'playing' && phase !== 'between' && (
+            <>
+              <div style={{
+                borderTop: '1px solid #dadce0',
+                margin: '8px 12px',
+              }} />
+              <div
+                onClick={navigateToReviews}
+                style={{
+                  padding: '6px 24px',
+                  borderRadius: 20,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  color: '#5f6368',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  transition: 'background-color 0.15s',
+                }}
+                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#e8eaed'}
+                onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
+              >
+                <span style={{ color: '#fbbc04', fontSize: 14 }}>&#9733;</span>
+                Reviews
+              </div>
+            </>
+          )}
         </div>
 
         {/* ─── Main Content Area ─── */}
@@ -1090,6 +1148,37 @@ export default function WatchTheButton() {
                   <div style={{ fontSize: 14, fontWeight: 700 }}>Welcome to the Button Team!</div>
                   <div style={{ fontSize: 13, color: '#5f6368', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     Hi there, Welcome aboard! You're our 7th Button Manager this quarter...
+                  </div>
+                </div>
+              </div>
+
+              {/* Performance Review email row */}
+              <div
+                onClick={() => setPhase('reviews')}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 16,
+                  padding: '12px 24px', cursor: 'pointer',
+                  backgroundColor: '#fff', fontWeight: hasPlayed ? 700 : 400,
+                  borderBottom: '1px solid #f0f0f0',
+                  transition: 'background-color 0.15s',
+                }}
+                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f2f6fc'}
+                onMouseLeave={e => e.currentTarget.style.backgroundColor = '#fff'}
+              >
+                <div style={{
+                  width: 32, height: 32, borderRadius: '50%',
+                  backgroundColor: '#fbbc04', color: '#fff',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 12, fontWeight: 600, flexShrink: 0,
+                }}>PR</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                    <span style={{ fontSize: 14 }}>performance-review@composecorp.io</span>
+                    <span style={{ fontSize: 12, color: '#5f6368', fontWeight: 400, marginLeft: 'auto', flexShrink: 0 }}>Recent</span>
+                  </div>
+                  <div style={{ fontSize: 14, fontWeight: hasPlayed ? 700 : 400 }}>Your Performance History</div>
+                  <div style={{ fontSize: 13, color: '#5f6368', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    View your complete employment record at ComposeCorp...
                   </div>
                 </div>
               </div>
@@ -1538,6 +1627,27 @@ export default function WatchTheButton() {
                 <p>
                   You are employee <strong>#{globalCount}</strong> to hold this position.
                 </p>
+                {isNewPB && (
+                  <p style={{
+                    borderLeft: '3px solid #fbbc04',
+                    paddingLeft: 12,
+                    backgroundColor: '#fef7e0',
+                    padding: '8px 12px',
+                    borderRadius: '0 4px 4px 0',
+                    margin: '16px 0',
+                  }}>
+                    Despite your termination, we note this is your best performance to date. Congratulations, we suppose.
+                  </p>
+                )}
+                {isBelowPB && (
+                  <p style={{
+                    color: '#5f6368',
+                    fontStyle: 'italic',
+                    margin: '16px 0',
+                  }}>
+                    Your personal best is {previousBest} round{previousBest !== 1 ? 's' : ''}. This was... not that.
+                  </p>
+                )}
                 <p>We wish you the best in your future non-button endeavors.</p>
                 <p style={{ color: '#5f6368' }}>- ComposeCorp HR</p>
               </div>
@@ -1569,9 +1679,203 @@ export default function WatchTheButton() {
                 >
                   {copied ? 'Copied!' : 'Share Score'}
                 </button>
+                <button
+                  onClick={navigateToReviews}
+                  style={{
+                    padding: '12px 28px',
+                    backgroundColor: '#f1f3f4',
+                    color: '#5f6368',
+                    border: 'none',
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    fontSize: 14,
+                    fontWeight: 500,
+                    fontFamily: 'inherit',
+                    transition: 'all 0.2s',
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#e8eaed'}
+                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#f1f3f4'}
+                >
+                  View Record
+                </button>
               </div>
             </div>
           )}
+
+          {/* ─── REVIEWS PHASE ─── */}
+          {phase === 'reviews' && (() => {
+            const bestRun = runHistory.length > 0
+              ? runHistory.reduce((best, r) => r.roundsCompleted > best.roundsCompleted ? r : best, runHistory[0])
+              : null;
+
+            const getQuipKey = (score) => {
+              if (score <= 3) return 'low';
+              if (score <= 8) return 'mid';
+              if (score <= 13) return 'high';
+              return 'max';
+            };
+
+            return (
+              <div style={{
+                padding: 32, maxWidth: 700, animation: 'fadeIn 0.3s ease',
+              }}>
+                {/* Back button + subject line */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+                  <button
+                    onClick={() => setPhase('inbox')}
+                    style={{
+                      background: 'none', border: 'none', cursor: 'pointer',
+                      fontSize: 20, color: '#5f6368', padding: 4,
+                    }}
+                  >
+                    &#8592;
+                  </button>
+                  <h2 style={{ fontSize: 22, fontWeight: 400, color: '#202124', margin: 0 }}>
+                    Your Performance Record
+                  </h2>
+                </div>
+
+                {/* From line */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+                  <div style={{
+                    width: 40, height: 40, borderRadius: '50%',
+                    backgroundColor: '#fbbc04', color: '#fff',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 14, fontWeight: 600,
+                  }}>PR</div>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>performance-review@composecorp.io</div>
+                    <div style={{ fontSize: 12, color: '#5f6368' }}>to you@composecorp.io</div>
+                  </div>
+                  <div style={{ marginLeft: 'auto', fontSize: 12, color: '#5f6368' }}>Ongoing</div>
+                </div>
+
+                {/* Personal Best card */}
+                <div style={{
+                  border: '1px solid #fbbc04',
+                  borderRadius: 8,
+                  padding: 20,
+                  marginBottom: 28,
+                  backgroundColor: '#fffdf5',
+                }}>
+                  {bestRun ? (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                        <span style={{ color: '#fbbc04', fontSize: 20 }}>&#9733;</span>
+                        <span style={{ fontSize: 16, fontWeight: 600, color: '#202124' }}>
+                          Personal Best
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 28, fontWeight: 700, color: '#202124', marginBottom: 4 }}>
+                        {bestRun.roundsCompleted} round{bestRun.roundsCompleted !== 1 ? 's' : ''}
+                      </div>
+                      <div style={{ fontSize: 14, color: '#1a73e8', fontWeight: 500, marginBottom: 12 }}>
+                        {bestRun.title}
+                      </div>
+                      <div style={{ fontSize: 13, color: '#5f6368', fontStyle: 'italic', lineHeight: 1.5 }}>
+                        {pick(REVIEW_QUIPS[getQuipKey(bestRun.roundsCompleted)])}
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 14, color: '#5f6368', textAlign: 'center', padding: 12 }}>
+                      No performance data yet. Complete a shift to begin your record.
+                    </div>
+                  )}
+                </div>
+
+                {/* History table */}
+                {runHistory.length > 0 && (
+                  <div style={{ marginBottom: 28 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#202124', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      Employment History
+                    </div>
+                    <div style={{
+                      border: '1px solid #e0e0e0',
+                      borderRadius: 8,
+                      overflow: 'hidden',
+                    }}>
+                      {/* Table header */}
+                      <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: '32px 60px 1fr 100px 80px',
+                        padding: '10px 16px',
+                        backgroundColor: '#f6f8fc',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: '#5f6368',
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.5,
+                        borderBottom: '1px solid #e0e0e0',
+                      }}>
+                        <div></div>
+                        <div>Rounds</div>
+                        <div>Title</div>
+                        <div>Employee #</div>
+                        <div>Date</div>
+                      </div>
+                      {/* Table rows */}
+                      {runHistory.map((run, i) => (
+                        <div key={run.id} style={{
+                          display: 'grid',
+                          gridTemplateColumns: '32px 60px 1fr 100px 80px',
+                          padding: '10px 16px',
+                          backgroundColor: i % 2 === 0 ? '#fff' : '#f6f8fc',
+                          fontSize: 13,
+                          color: '#202124',
+                          alignItems: 'center',
+                          borderBottom: i < runHistory.length - 1 ? '1px solid #f0f0f0' : 'none',
+                        }}>
+                          <div style={{ color: '#fbbc04', fontSize: 16 }}>
+                            {bestRun && run.id === bestRun.id ? '\u2605' : ''}
+                          </div>
+                          <div style={{ fontWeight: 600 }}>{run.roundsCompleted}</div>
+                          <div style={{ color: '#5f6368' }}>{run.title}</div>
+                          <div style={{ fontFamily: 'monospace', fontSize: 12, color: '#5f6368' }}>#{run.employeeNumber}</div>
+                          <div style={{ fontSize: 12, color: '#9aa0a6' }}>{timeAgo(run.timestamp)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                <div style={{ display: 'flex', gap: 12 }}>
+                  <button
+                    onClick={restartGame}
+                    style={{
+                      padding: '12px 28px', backgroundColor: '#1a73e8',
+                      color: '#fff', border: 'none', borderRadius: 8,
+                      cursor: 'pointer', fontSize: 14, fontWeight: 600, fontFamily: 'inherit',
+                      boxShadow: '0 2px 8px rgba(26,115,232,0.3)',
+                      transition: 'all 0.2s',
+                    }}
+                    onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#1557b0'; }}
+                    onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#1a73e8'; }}
+                  >
+                    Try Again
+                  </button>
+                  <button
+                    onClick={() => {
+                      try {
+                        localStorage.setItem(HISTORY_KEY, JSON.stringify(DUMMY_RUN_HISTORY));
+                      } catch (e) { /* ignore */ }
+                      setRunHistory(DUMMY_RUN_HISTORY);
+                    }}
+                    style={{
+                      padding: '12px 28px', backgroundColor: '#f1f3f4',
+                      color: '#5f6368', border: 'none', borderRadius: 8,
+                      cursor: 'pointer', fontSize: 14, fontWeight: 500, fontFamily: 'inherit',
+                      transition: 'all 0.2s',
+                    }}
+                    onMouseEnter={e => e.currentTarget.style.backgroundColor = '#e8eaed'}
+                    onMouseLeave={e => e.currentTarget.style.backgroundColor = '#f1f3f4'}
+                  >
+                    Clear History
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
