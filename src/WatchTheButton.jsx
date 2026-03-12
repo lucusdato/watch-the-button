@@ -66,6 +66,41 @@ const SLACK_MESSAGES = [
   'My nephew could build this button.',
 ];
 
+const MAX_HISTORY = 50;
+const HISTORY_KEY = 'run-history';
+
+const DUMMY_RUN_HISTORY = [
+  { id: 'seed-1', roundsCompleted: 2,  title: 'Intern (Unpaid)',            employeeNumber: 4841, timestamp: Date.now() - 86400000 * 6 },
+  { id: 'seed-2', roundsCompleted: 5,  title: 'Junior Button Wrangler',     employeeNumber: 4842, timestamp: Date.now() - 86400000 * 4 },
+  { id: 'seed-3', roundsCompleted: 9,  title: 'Senior Compose Architect',   employeeNumber: 4843, timestamp: Date.now() - 86400000 * 3 },
+  { id: 'seed-4', roundsCompleted: 1,  title: 'Intern (Unpaid)',            employeeNumber: 4844, timestamp: Date.now() - 86400000 * 2 },
+  { id: 'seed-5', roundsCompleted: 7,  title: 'Button Manager II',          employeeNumber: 4845, timestamp: Date.now() - 86400000 },
+  { id: 'seed-6', roundsCompleted: 12, title: 'Senior Compose Architect',   employeeNumber: 4846, timestamp: Date.now() - 3600000 * 8 },
+];
+
+const REVIEW_QUIPS = {
+  low:  [
+    'HR is "exploring options." You are the option.',
+    'Your manager wrote "shows potential" then deleted it.',
+    'Even the intern outperformed you. The unpaid one.',
+  ],
+  mid:  [
+    'Acceptable. In the way elevator music is acceptable.',
+    'You meet expectations. We just lowered them first.',
+    'Middle management material. That is not a compliment.',
+  ],
+  high: [
+    'Impressive. Legal wants to make sure you didn\'t cheat.',
+    'You\'re on the fast track. The track leads to more buttons.',
+    'Leadership potential detected. Initiating surveillance.',
+  ],
+  max:  [
+    'You\'ve peaked. It\'s all downhill from here. Congrats.',
+    'The board is concerned about how much time you spend here.',
+    'We\'d promote you but there\'s nowhere left to go.',
+  ],
+};
+
 /* ═══════════════════════════════════════════
    HELPERS
    ═══════════════════════════════════════════ */
@@ -98,6 +133,15 @@ function randomPos(areaW, areaH, btnW = 140, btnH = 48) {
   };
 }
 
+function timeAgo(timestamp) {
+  const seconds = Math.floor((Date.now() - timestamp) / 1000);
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
+  return new Date(timestamp).toLocaleDateString();
+}
+
 /* ═══════════════════════════════════════════
    MAIN COMPONENT
    ═══════════════════════════════════════════ */
@@ -114,6 +158,8 @@ export default function WatchTheButton() {
   const [roundName, setRoundName] = useState('');
   const [copied, setCopied] = useState(false);
   const [btnInSidebar, setBtnInSidebar] = useState(false);
+  const [runHistory, setRunHistory] = useState([]);
+  const [hasPlayed, setHasPlayed] = useState(false);
 
   // ─── Button State ───
   const [btnPos, setBtnPos] = useState({ x: 20, y: 80 });
@@ -216,6 +262,21 @@ export default function WatchTheButton() {
     if (tickRef.current) { clearInterval(tickRef.current); tickRef.current = null; }
   }, []);
 
+  const saveRun = useCallback((completedRounds, employeeNum) => {
+    const entry = {
+      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      roundsCompleted: completedRounds,
+      title: getTitle(completedRounds),
+      employeeNumber: employeeNum,
+      timestamp: Date.now(),
+    };
+    setRunHistory(prev => {
+      const updated = [entry, ...prev].slice(0, MAX_HISTORY);
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(updated)); } catch (e) { /* ignore */ }
+      return updated;
+    });
+  }, []);
+
   const handleFailure = useCallback(() => {
     clearTimerLoop();
     if (glitchRef.current) { clearInterval(glitchRef.current); glitchRef.current = null; }
@@ -226,19 +287,26 @@ export default function WatchTheButton() {
     playSound('fail');
     setPhase('gameover');
 
-    // Increment global counter
-    (() => {
-      try {
-        const stored = localStorage.getItem('total-failures');
-        const current = stored ? parseInt(stored) : 4846;
-        const next = current + 1;
-        localStorage.setItem('total-failures', String(next));
-        setGlobalCount(next);
-      } catch (e) {
-        setGlobalCount(prev => prev + 1);
-      }
-    })();
-  }, [clearTimerLoop, playSound]);
+    // Increment global counter and capture employee number
+    let employeeNum;
+    try {
+      const stored = localStorage.getItem('total-failures');
+      const current = stored ? parseInt(stored) : 4846;
+      employeeNum = current + 1;
+      localStorage.setItem('total-failures', String(employeeNum));
+      setGlobalCount(employeeNum);
+    } catch (e) {
+      employeeNum = Date.now();
+      setGlobalCount(prev => prev + 1);
+    }
+
+    // Save run to history
+    saveRun(Math.max(0, roundRef.current - 1), employeeNum);
+
+    // Mark as played
+    setHasPlayed(true);
+    try { localStorage.setItem('has-played', 'true'); } catch (e) { /* ignore */ }
+  }, [clearTimerLoop, playSound, saveRun]);
 
   const startTimer = useCallback((seconds) => {
     clearTimerLoop();
@@ -296,6 +364,26 @@ export default function WatchTheButton() {
         if (stored) setGlobalCount(parseInt(stored));
       } catch (e) { /* fallback already set */ }
     })();
+  }, []);
+
+  // ─── Load run history on mount ───
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(HISTORY_KEY);
+      if (stored) {
+        setRunHistory(JSON.parse(stored));
+      } else {
+        setRunHistory(DUMMY_RUN_HISTORY);
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(DUMMY_RUN_HISTORY));
+      }
+    } catch (e) {
+      setRunHistory(DUMMY_RUN_HISTORY);
+    }
+    try {
+      if (localStorage.getItem('has-played') === 'true') {
+        setHasPlayed(true);
+      }
+    } catch (e) { /* ignore */ }
   }, []);
 
   // ─── Get game area dimensions ───
@@ -698,6 +786,11 @@ export default function WatchTheButton() {
     setSidebarMode('normal');
     setCopied(false);
   }, [resetRoundState, clearTimerLoop]);
+
+  const navigateToReviews = useCallback(() => {
+    setSidebarMode('normal');
+    setPhase('reviews');
+  }, []);
 
   // ─── Share Score ───
   const shareScore = useCallback(() => {
